@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import unicodedata
 from pathlib import Path
 
 from rapidfuzz import fuzz
@@ -35,8 +36,20 @@ def canonical_name(cfg: Config, display: str) -> str:
     return display
 
 
+def _norm_name(text: str) -> str:
+    dec = unicodedata.normalize("NFKD", (text or "").casefold())
+    return " ".join("".join(c for c in dec if not unicodedata.combining(c)).split())
+
+
 def is_bot_display(cfg: Config, display: str) -> bool:
-    return fuzz.partial_ratio(cfg.room.bot_display_name.lower(), display.lower()) >= 90
+    """Display name igual ao do bot, ignorando acentos, maiúsculas e espaços extras.
+
+    Sem fuzzy: com partial_ratio, um participante cujo nome difere do bot por
+    uma letra (ex.: "Wender" x "Wendes") passava como bot e sumia da lista de
+    participantes. O próprio bot nem aparece no roster (listMembers() só traz
+    os remotos); isto só filtra outra instância do bot.
+    """
+    return _norm_name(display) == _norm_name(cfg.room.bot_display_name)
 
 
 class StealthSession:

@@ -18,4 +18,12 @@ def test_canonical_name_visitante_mantem_display():
 def test_is_bot_display():
     cfg = make_cfg()
     assert is_bot_display(cfg, "Wendes")
+    assert is_bot_display(cfg, "  wendes ")
     assert not is_bot_display(cfg, "Fulana da Silva")
+
+
+def test_is_bot_display_nao_confunde_nome_parecido():
+    cfg = make_cfg()
+    # Uma letra de diferença do nome do bot: com o fuzzy, sumia da lista.
+    assert not is_bot_display(cfg, "Wender")
+    assert not is_bot_display(cfg, "Wender (celular)")

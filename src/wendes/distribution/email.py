@@ -10,6 +10,7 @@ from email.message import EmailMessage
 import markdown
 
 from wendes.config import Config
+from wendes.datefmt import format_date
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +64,8 @@ def ata_html(ata_markdown: str, title: str = "") -> str:
 
 def ata_subject(cfg: Config, date: str) -> str:
     team = cfg.team.name.strip()
-    return f"Ata da Daily — {team} — {date}" if team else f"Ata da Daily — {date}"
+    shown = format_date(date, cfg.date_format)
+    return f"Ata da Daily — {team} — {shown}" if team else f"Ata da Daily — {shown}"
 
 
 def _smtp_send(cfg: Config, msg: EmailMessage) -> None:

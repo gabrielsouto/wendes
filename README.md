@@ -55,6 +55,7 @@ Edite `config.yaml` com a URL da sua sala, os membros da equipe e o endpoint do 
 | `stt.device` | `cpu` | `cpu`, `cuda` ou `auto` (cuda se houver GPU). Em cuda, use `compute_type: float16` ou `int8_float16`. |
 | `stt.cpu_threads` | `0` | Threads do Whisper ao vivo e em lote (`0` = todos os núcleos). |
 | `browser.executable_path` | `""` | Chromium a usar. Vazio: `/usr/bin/chromium-browser` se existir, senão o do Playwright. |
+| `date_format` | `%Y-%m-%d` | Formato da data na ata e no assunto do e-mail (strftime, ex.: `%d/%m/%Y`). Pastas, banco e CLI continuam em ISO. |
 | `LLM_API_KEY` (no `.env`) | vazio | Chave do endpoint LLM, para OpenAI e afins. vLLM/Ollama locais dispensam. |
 
 Para o bot autenticar no Jitsi (obrigatório no `moderated.jitsi.net`, e necessário no `meet.jit.si` se você quiser que ele abra a sala sozinho), gere um refresh token do Firebase uma única vez: veja [docs/OBTER_REFRESH_TOKEN.md](docs/OBTER_REFRESH_TOKEN.md).

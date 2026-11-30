@@ -159,3 +159,6 @@ data_retention:
   transcript_days: 0            # apaga transcrições depois de N dias (0 = nunca)
 
 data_dir: "data"
+# Formato da data na ata e no assunto do e-mail (strftime), ex.: "%d/%m/%Y".
+# Pastas, banco e CLI continuam em ISO (AAAA-MM-DD).
+date_format: "%Y-%m-%d"

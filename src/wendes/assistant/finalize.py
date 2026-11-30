@@ -14,6 +14,7 @@ from pathlib import Path
 
 from wendes.assistant.state import MeetingState
 from wendes.config import Config
+from wendes.datefmt import format_date
 from wendes.facilitator.state_machine import MeetingRecord
 from wendes.speech.stt_batch import TranscriptSegment
 
@@ -95,6 +96,7 @@ def _jinja():
             lstrip_blocks=False,
         )
         _env.filters["mmss"] = lambda t: mmss(float(t or 0))
+        _env.filters["fmt_date"] = format_date
         _env.filters["cell"] = lambda s: str(s).replace("|", "\\|").replace("\n", " ")
     return _env
 
@@ -155,7 +157,8 @@ def build_ata(
 
         notes = Notes()
     return _jinja().get_template("ata_assist.md.j2").render(
-        date=record.date,
+        date=format_date(record.date, cfg.date_format),
+        date_format=cfg.date_format,
         started_at=record.started_at,
         duration=mmss(duration_s),
         room_url=room_url or cfg.room.url,

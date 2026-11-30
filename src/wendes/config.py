@@ -202,6 +202,9 @@ class Config(BaseModel):
     actions: ActionsConfig = ActionsConfig()
     data_retention: DataRetentionConfig = DataRetentionConfig()
     data_dir: str = "data"
+    # Como a data aparece na ata e no assunto do e-mail (strftime).
+    # Pastas, banco e CLI continuam em ISO (AAAA-MM-DD).
+    date_format: str = "%Y-%m-%d"
 
     @property
     def secrets(self) -> Secrets:

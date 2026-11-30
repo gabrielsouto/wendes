@@ -9,6 +9,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from wendes.config import Config
+from wendes.datefmt import format_date
 from wendes.facilitator.state_machine import MeetingRecord
 from wendes.llm.client import Llm
 from wendes.speech.stt_batch import TranscriptSegment
@@ -160,7 +161,7 @@ def generate_ata(
 
     template = _env.get_template("ata.md.j2")
     return template.render(
-        date=record.date,
+        date=format_date(record.date, cfg.date_format),
         started_at=record.started_at,
         room_url=cfg.room.url,
         interrupted=record.interrupted,
@@ -207,7 +208,7 @@ def generate_stealth_ata(
 
     template = _env.get_template("ata_stealth.md.j2")
     return template.render(
-        date=record.date,
+        date=format_date(record.date, cfg.date_format),
         started_at=record.started_at,
         room_url=room_url or cfg.room.url,
         interrupted=record.interrupted,

@@ -52,14 +52,14 @@ Nenhuma ação registrada.
 **Resolvidas nesta reunião:**
 
 {% for p in resolvidas -%}
-- {{ p.descricao }} ({{ p.meeting_date }}){% if p.responsavel %} — {{ p.responsavel }}{% endif %}: {{ p.status }}{% if p.evidencia_ts is not none %} _[{{ p.evidencia_ts | mmss }}]_{% endif %}
+- {{ p.descricao }} ({{ p.meeting_date | fmt_date(date_format) }}){% if p.responsavel %} — {{ p.responsavel }}{% endif %}: {{ p.status }}{% if p.evidencia_ts is not none %} _[{{ p.evidencia_ts | mmss }}]_{% endif %}
 {% endfor %}
 {% endif %}
 {% if abertas %}
 **Ainda abertas:**
 
 {% for p in abertas -%}
-- {{ p.descricao }} ({{ p.meeting_date }}){% if p.responsavel %} — {{ p.responsavel }}{% endif %}{% if p.status == "mencionada" %} (mencionada){% endif %}
+- {{ p.descricao }} ({{ p.meeting_date | fmt_date(date_format) }}){% if p.responsavel %} — {{ p.responsavel }}{% endif %}{% if p.status == "mencionada" %} (mencionada){% endif %}
 {% endfor %}
 {% endif %}
 {% endif %}

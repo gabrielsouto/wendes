@@ -8,6 +8,8 @@ requires-python = ">=3.11"
 dependencies = [
     "playwright",
     "faster-whisper>=1.1",
+    # PyAV 19 removeu o metadata_errors que o faster-whisper 1.2.x passa ao av.open()
+    "av<19",
     "piper-tts",
     "openai",
     "pydantic-settings",

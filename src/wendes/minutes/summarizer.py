@@ -162,6 +162,7 @@ def generate_ata(
     template = _env.get_template("ata.md.j2")
     return template.render(
         date=format_date(record.date, cfg.date_format),
+        bot_name=cfg.room.bot_display_name,
         started_at=record.started_at,
         room_url=cfg.room.url,
         interrupted=record.interrupted,
@@ -209,6 +210,7 @@ def generate_stealth_ata(
     template = _env.get_template("ata_stealth.md.j2")
     return template.render(
         date=format_date(record.date, cfg.date_format),
+        bot_name=cfg.room.bot_display_name,
         started_at=record.started_at,
         room_url=room_url or cfg.room.url,
         interrupted=record.interrupted,

@@ -25,7 +25,7 @@ Tudo andando.
 - liberar acesso
 
 ---
-_Ata gerada automaticamente pelo Wendes._
+_Ata gerada automaticamente por Wendes._
 """
 
 

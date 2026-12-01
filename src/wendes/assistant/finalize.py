@@ -159,6 +159,7 @@ def build_ata(
     return _jinja().get_template("ata_assist.md.j2").render(
         date=format_date(record.date, cfg.date_format),
         date_format=cfg.date_format,
+        bot_name=cfg.room.bot_display_name,
         started_at=record.started_at,
         duration=mmss(duration_s),
         room_url=room_url or cfg.room.url,

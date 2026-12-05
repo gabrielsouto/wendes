@@ -109,12 +109,15 @@ Além de conduzir a daily, o Wendes pode participar de **qualquer reunião** com
 
 ```bash
 scripts/run_wendes.sh assist [--url <sala>]     # ou systemctl --user start wendes@assist
+scripts/run_wendes.sh assist --silent         # assist completo, sem interação por voz
 .venv/bin/wendes assist --replay 2026-11-18 --hora 09:30 --speed 4   # sem Jitsi, a partir do recording.wav
 .venv/bin/wendes ask "o que decidimos sobre o banco?" [--date 2026-11-18]
 .venv/bin/wendes serve                           # histórico: reuniões, páginas, busca e perguntas
 .venv/bin/wendes reindex                         # (re)indexa o histórico para a busca
 .venv/bin/wendes send-actions 2026-11-18         # reenvia o webhook de ações
 ```
+
+**Assist silencioso.** Use `assist --silent` ou `assistant.silent: true` no `config.yaml` (inclusive com `wendes@assist`). Mantém o aviso de gravação no chat, a transcrição ao vivo, as notas, os artefatos, a página e a ata. Desativa toda fala, os gatilhos por voz e `/cobrar` (use `/pendencias`); os demais comandos de chat continuam disponíveis. Diferentemente de `stealth`, continua usando Whisper e LLM ao vivo. Não execute os dois modos simultaneamente na mesma sessão de áudio.
 
 **Comandos no chat** (`/ajuda` lista os que a pessoa pode usar):
 

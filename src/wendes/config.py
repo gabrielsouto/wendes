@@ -150,6 +150,7 @@ class WebConfig(BaseModel):
 
 
 class AssistantConfig(BaseModel):
+    silent: bool = False  # assist pelo chat, sem TTS nem ativação por voz
     greeting: str = (
         "Olá, sou o Wendes, assistente desta reunião. Estou transcrevendo para gerar"
         " notas e a ata. Qualquer pessoa pode pausar com /pausar no chat."

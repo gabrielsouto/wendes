@@ -120,6 +120,7 @@ distribution:
 
 # ---- Modo assistente (wendes assist) -------------------------------------------
 assistant:
+  silent: false                 # true = assist só pelo chat, sem TTS ou ativação por voz
   greeting: "Olá, sou o Wendes, assistente desta reunião. Estou transcrevendo para gerar notas e a ata. Qualquer pessoa pode pausar com /pausar no chat."
   speak_greeting: true
   wake_word: ""                 # vazio = room.bot_display_name

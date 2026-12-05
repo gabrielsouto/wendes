@@ -367,9 +367,11 @@ def _screen_share(cfg, page):
     return ScreenShare(page)
 
 
-async def _assist(max_hours: float, room_url: str | None = None) -> int:
+async def _assist(max_hours: float, room_url: str | None = None, *, silent: bool = False) -> int:
     """Modo assist: entra visível, transcreve, mantém notas e responde no chat/voz."""
     cfg = load_config()
+    if silent:
+        cfg.assistant.silent = True
 
     from wendes.assistant.app import build_session, make_room_speaker, run_id_for
     from wendes.assistant.state import MeetingState
@@ -389,12 +391,13 @@ async def _assist(max_hours: float, room_url: str | None = None) -> int:
     stopper = GracefulStop().install()
 
     tts = None
-    try:
-        from wendes.speech.tts import Tts
+    if not cfg.assistant.silent:
+        try:
+            from wendes.speech.tts import Tts
 
-        tts = Tts(cfg)
-    except Exception:  # noqa: BLE001 — sem voz, o assist segue só no chat
-        log.exception("TTS indisponível — o assistente responde só no chat")
+            tts = Tts(cfg)
+        except Exception:  # noqa: BLE001 — sem voz, o assist segue só no chat
+            log.exception("TTS indisponível — o assistente responde só no chat")
     log.info("Carregando o Whisper ao vivo (%s)…", cfg.stt.live_model)
     transcribe = await asyncio.to_thread(make_whisper_transcriber, cfg)
     try:
@@ -478,9 +481,13 @@ async def _assist(max_hours: float, room_url: str | None = None) -> int:
     return 1 if record.interrupted else 0
 
 
-async def _assist_replay(date: str, hora: str | None, speed: float) -> int:
+async def _assist_replay(
+    date: str, hora: str | None, speed: float, *, silent: bool = False
+) -> int:
     """Replay do modo assist a partir do recording.wav de uma reunião gravada."""
     cfg = load_config()
+    if silent:
+        cfg.assistant.silent = True
 
     from wendes.assistant.app import run_replay
     from wendes.assistant.transcriber import make_whisper_transcriber, silero_vad
@@ -699,6 +706,7 @@ def main() -> None:
         "assist", help="assistente visível: transcreve, notas, perguntas e artefatos ao vivo"
     )
     p_as.add_argument("--url", default=None, help="URL da sala (default: room.url)")
+    p_as.add_argument("--silent", action="store_true", help="assist pelo chat, sem voz")
     p_as.add_argument(
         "--max-hours", type=float, default=4.0,
         help="limite de segurança se ninguém enviar /fim (default: 4h)",
@@ -748,8 +756,10 @@ def main() -> None:
         sys.exit(asyncio.run(_stealth(args.max_hours, room_url=args.url)))
     if args.command == "assist":
         if args.replay:
-            sys.exit(asyncio.run(_assist_replay(args.replay, args.hora, args.speed)))
-        sys.exit(asyncio.run(_assist(args.max_hours, room_url=args.url)))
+            sys.exit(asyncio.run(_assist_replay(
+                args.replay, args.hora, args.speed, silent=args.silent
+            )))
+        sys.exit(asyncio.run(_assist(args.max_hours, room_url=args.url, silent=args.silent)))
     if args.command == "ask":
         sys.exit(cmd_ask(args.question, args.date, args.hora))
     if args.command == "send-actions":

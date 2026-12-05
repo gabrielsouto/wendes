@@ -146,7 +146,7 @@ class AssistantSession:
 
         # ---- perguntas por voz ---------------------------------------------
         self.voice: VoiceTrigger | None = None
-        if self.a.voice_trigger:
+        if self.a.voice_trigger and not self.a.silent:
             wake = [self.a.wake_word or self.bot_name, *self.a.wake_word_aliases]
             self.voice = VoiceTrigger(wake)
             self.segment_hooks.append(self._voice_hook)
@@ -293,7 +293,7 @@ class AssistantSession:
 
     async def say(self, text: str) -> None:
         """Fala pelo TTS (desmuta, fala, muta) e registra a fala na transcrição."""
-        if self.speak_fn is None or not text.strip():
+        if self.a.silent or self.speak_fn is None or not text.strip():
             return
         async with self._speak_lock:
             start = self.capture.position_s
@@ -811,6 +811,9 @@ class AssistantSession:
             return
         targets = [p for p in self.prev_pending
                    if p.responsavel and p.status not in ("concluida", "cancelada")]
+        if self.a.silent:
+            await self.reply(pid, private, "Modo silencioso: use /pendencias para ver as ações.")
+            return
         if not targets or self.speak_fn is None:
             await self.reply(pid, private, P.COBRAR_NONE if not targets else P.NOT_AVAILABLE)
             return

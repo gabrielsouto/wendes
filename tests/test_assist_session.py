@@ -117,6 +117,28 @@ async def test_saudacao_no_chat_e_por_voz(tmp_path):
     assert s.state.segments[-1].speaker == "Wendes"
 
 
+async def test_assist_silencioso_preserva_chat_e_bloqueia_voz(tmp_path):
+    s, room, cap = await _session(tmp_path, silent=True, speak_greeting=True)
+    assert s.voice is None
+    await s.greet()
+    assert "transcrevendo" in room.sent[-1]
+    await s.say("Não deve falar")
+    assert not s.spoken
+    assert not s.state.segments
+    cap._ingest(synth_pcm([("tom", 0.5)]))
+    assert s.audio_q.qsize() == 1
+    await s._on_transcribed(0, 0.5, "Wendes, qual foi a decisão?")
+    assert len(s.state.segments) == 1
+    assert not s._requests
+    s.auth.grant("p1")
+    await room.emit_chat("p1", "/cobrar")
+    assert "Modo silencioso" in room.sent[-1]
+    await room.emit_chat("p1", "/ajuda")
+    assert "/wendes" in room.sent[-1]
+    await room.emit_chat("p1", "/fim")
+    assert s.finished.is_set()
+
+
 @pytest.mark.parametrize("mode", ["warn", "pause", "leave", "allow"])
 async def test_participante_desconhecido(tmp_path, mode):
     s, room, _ = await _session(tmp_path, unknown_participant=mode)

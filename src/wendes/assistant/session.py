@@ -100,6 +100,8 @@ class AssistantSession:
             room.on_dominant_speaker(self.tracker.on_dominant)
 
         self.audio_q = capture.subscribe(maxsize=240, timed=True)
+        if self.a.record_only:  # ninguém consome: não acumula áudio na fila
+            capture.unsubscribe(self.audio_q)
         st = self.a.stt
         self.transcriber = ContinuousTranscriber(
             self.audio_q,
@@ -211,7 +213,8 @@ class AssistantSession:
         self.scheduler.start()
         if self.notes is not None:
             self.spawn(self.notes.loop(), "notes")
-        self.spawn(self.transcriber.run(), "transcriber")
+        if not self.a.record_only:
+            self.spawn(self.transcriber.run(), "transcriber")
         self.spawn(self._poll_roster(), "roster")
         self.spawn(self._status_ticker(), "status")
         await self.greet()
@@ -224,11 +227,12 @@ class AssistantSession:
             f.write(self.web.page_url() + "\n")
 
     async def greet(self) -> None:
-        if not self.a.greeting:
+        text = self.a.greeting_record_only if self.a.record_only else self.a.greeting
+        if not text:
             return
-        await self.send_chat(self.a.greeting)
+        await self.send_chat(text)
         if self.a.speak_greeting:
-            await self.say(self.a.greeting)
+            await self.say(text)
 
     def end(self, reason: str = "") -> None:
         if not self.finished.is_set():
@@ -436,6 +440,10 @@ class AssistantSession:
             return
         if cmd.name == "auth":
             await self.auth.handle_auth(pid, cmd.arg, private)
+            return
+        # sem transcrição ao vivo não há o que perguntar, resumir ou transformar em artefato
+        if self.a.record_only and cmd.name in ("ask", "resumo", "artifact"):
+            await self.reply(pid, private, P.RECORD_ONLY)
             return
         display = await self.display_name(pid)
         handler = getattr(self, f"cmd_{cmd.name}", None)

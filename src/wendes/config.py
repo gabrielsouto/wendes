@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -151,6 +151,12 @@ class WebConfig(BaseModel):
 
 class AssistantConfig(BaseModel):
     silent: bool = False  # assist pelo chat, sem TTS nem ativação por voz
+    # só grava durante a reunião; transcrição, notas e ata saem no final (implica silent)
+    record_only: bool = False
+    greeting_record_only: str = (
+        "Olá, sou o Wendes, assistente desta reunião. Estou gravando; a transcrição e a ata"
+        " são geradas depois do encerramento. Qualquer pessoa pode pausar com /pausar no chat."
+    )
     greeting: str = (
         "Olá, sou o Wendes, assistente desta reunião. Estou transcrevendo para gerar"
         " notas e a ata. Qualquer pessoa pode pausar com /pausar no chat."
@@ -168,6 +174,12 @@ class AssistantConfig(BaseModel):
     web: WebConfig = WebConfig()
     # F10 (experimental): compartilhar a página como tela do bot (/tela)
     screen_share: bool = False
+
+    @model_validator(mode="after")
+    def _record_only_is_silent(self) -> AssistantConfig:
+        if self.record_only:
+            self.silent = True
+        return self
 
 
 class ActionsConfig(BaseModel):

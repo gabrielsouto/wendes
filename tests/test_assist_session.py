@@ -191,3 +191,46 @@ async def test_stop_cancela_tarefas(tmp_path):
     await s.stop()
     assert s.state.status == "finished"
     assert all(t.done() for t in asyncio.all_tasks() if t.get_name() in ("transcriber", "roster"))
+
+
+async def test_so_gravacao_nao_transcreve_ao_vivo(tmp_path):
+    s, room, cap = await _session(tmp_path, record_only=True)
+    assert s.a.silent
+    await s.start()
+    assert not any(t.get_name() == "transcriber" for t in s._tasks)
+    assert "Estou gravando" in room.sent[0]
+    cap._wav = wave.open(str(tmp_path / "recording.wav"), "wb")
+    cap._wav.setnchannels(1)
+    cap._wav.setsampwidth(2)
+    cap._wav.setframerate(16000)
+    cap._ingest(synth_pcm([("tom", 0.5)]))
+    assert s.audio_q.qsize() == 0
+    assert cap.samples_written > 0
+    await room.emit_chat("p1", "/resumo")
+    assert "só gravação" in room.sent[-1]
+    await s.stop()
+    cap._wav.close()
+
+
+def test_so_gravacao_gera_notas_da_transcricao_em_lote(tmp_path, monkeypatch):
+    from wendes.assistant import finalize
+    from wendes.facilitator.state_machine import MeetingRecord
+    from wendes.speech.stt_batch import TranscriptSegment
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        finalize, "catch_up_notes",
+        lambda cfg, llm, state, record, **kw: seen.append([x.text for x in state.segments]),
+    )
+    cfg = _cfg(tmp_path, record_only=True)
+    state = MeetingState(tmp_path, run_id="r1", date="2026-11-18", started_at="09:30")
+    record = MeetingRecord(date="2026-11-18", started_at="09:30")
+    batch = [TranscriptSegment(0.0, 2.0, "vamos revisar o deploy")]
+
+    finalize.notes_from_batch(cfg, None, state, record, batch)
+    assert seen == [["vamos revisar o deploy"]]
+    assert not (tmp_path / "live_transcript.jsonl").exists()
+    assert state.persist
+
+    finalize.notes_from_batch(cfg, None, state, record, batch)  # já há fala: não repete
+    assert len(state.segments) == 1 and len(seen) == 1

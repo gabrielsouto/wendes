@@ -259,6 +259,22 @@ def catch_up_notes(cfg: Config, llm, state: MeetingState, record: MeetingRecord,
         state.persist = was
 
 
+def notes_from_batch(cfg: Config, llm, state: MeetingState, record: MeetingRecord,
+                     transcript: list[TranscriptSegment]) -> None:
+    """Sem fala transcrita ao vivo (só gravação), as notas saem da transcrição em lote."""
+    if any(not s.marker and s.source != "bot" for s in state.segments):
+        return
+    was = state.persist
+    state.persist = False  # a transcrição em lote já está em transcript.json
+    try:
+        for s in transcript:
+            state.add_segment(s.start, s.end, s.text, speaker=s.speaker,
+                              speaker_conf=s.speaker_conf, source="batch")
+    finally:
+        state.persist = was
+    catch_up_notes(cfg, llm, state, record, max_rounds=100)
+
+
 def export_safely(state: MeetingState, run_dir: Path) -> Path | None:
     """Gera page/index.html autocontido; falha só gera log."""
     from wendes.assistant.web.export import export_page
@@ -291,7 +307,9 @@ def finalize_assist(
         state = MeetingState.load(run_dir, date=record.date, started_at=record.started_at)
         catch_up_notes(cfg, llm, state, record)
     duration = wav_seconds(wav_path) or (state.segments[-1].end if state.segments else 0.0)
-    batch_transcript(cfg, run_dir, wav_path)
+    transcript = batch_transcript(cfg, run_dir, wav_path)
+    if transcript:
+        notes_from_batch(cfg, llm, state, record, transcript)
     page = export_safely(state, run_dir)
     ata = build_ata(cfg, llm, record, state, room_url=room_url, duration_s=duration,
                     page_path=page)

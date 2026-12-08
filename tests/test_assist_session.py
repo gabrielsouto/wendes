@@ -207,9 +207,47 @@ async def test_so_gravacao_nao_transcreve_ao_vivo(tmp_path):
     assert s.audio_q.qsize() == 0
     assert cap.samples_written > 0
     await room.emit_chat("p1", "/resumo")
-    assert "só gravação" in room.sent[-1]
+    assert "só gravação" in room.sent[-1]  # sem notas ao vivo não há o que resumir
     await s.stop()
     cap._wav.close()
+
+
+async def test_so_gravacao_continua_atendendo_comandos_do_chat(tmp_path):
+    import json
+
+    from conftest import FakeLlm
+
+    answer = json.dumps({"resposta_curta": "Ficou para sexta.",
+                         "resposta": "Ficou para sexta.", "citacoes": []})
+    art = json.dumps({"tipo": "doc", "titulo": "Plano", "conteudo": "# Plano\n- item"})
+    llm = FakeLlm(routes={"Classifique": ['{"intencao": "pergunta"}'],
+                          "Responda à pergunta": [answer], "Crie": [art]})
+    cfg = _cfg(tmp_path, record_only=True)
+    room = FakeRoom({"p1": "Fulana da Silva", "p2": "Beltrano Souza"})
+    cap = AudioCapture(tmp_path / "recording.wav")
+    state = MeetingState(tmp_path, run_id="r1", date="2026-11-18", started_at="09:30")
+    s = build_session(cfg, room, cap, tmp_path, state, transcribe=None, vad=energy_vad,
+                      web=False, llm=llm, vad_in_thread=False)
+    await s.start()
+    assert not any(t.get_name() == "transcriber" for t in s._tasks)
+    s.auth.grant("p1")
+
+    await room.emit_chat("p1", "/ajuda")
+    assert "/pausar" in room.sent[-1]
+    await room.emit_chat("p2", "/pausar")
+    assert s.paused and cap.paused
+    await room.emit_chat("p1", "/retomar")
+    assert not s.paused and not cap.paused
+    await room.emit_chat("p1", "/wendes quando sai a versão?")
+    assert room.sent[-1].endswith("Ficou para sexta.")
+    await room.emit_chat("p1", "/doc plano do evento")
+    assert "Criei «Plano» (#1)" in room.sent[-1]
+    await room.emit_chat("p1", "/acoes")
+    assert "só gravação" not in room.sent[-1]
+    assert not any("só gravação" in m for m in room.sent[1:])  # só no /resumo
+    await room.emit_chat("p1", "/fim")
+    assert s.finished.is_set()
+    await s.stop()
 
 
 def test_so_gravacao_gera_notas_da_transcricao_em_lote(tmp_path, monkeypatch):

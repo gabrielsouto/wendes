@@ -44,7 +44,10 @@ NO_PERMISSION = "{nome}: você não tem permissão para {acao}."
 ADMIN_ONLY_HINT = " Admins: /auth <código> em mensagem privada ao bot."
 UNKNOWN_COMMAND = "Comando desconhecido: {cmd}. Use /ajuda."
 NOT_AVAILABLE = "Esse recurso não está disponível nesta execução."
-RECORD_ONLY = "Modo só gravação: a transcrição é feita depois do encerramento."
+RECORD_ONLY = (
+    "Modo só gravação: não há resumo ao vivo; a transcrição, as notas e a ata"
+    " saem depois do encerramento."
+)
 LLM_DOWN = "LLM indisponível no momento — a transcrição segue normalmente."
 THINKING_CHAT = "🔎 pensando…"
 THINKING_VOICE = "Um instante."

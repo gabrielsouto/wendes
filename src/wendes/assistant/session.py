@@ -441,10 +441,6 @@ class AssistantSession:
         if cmd.name == "auth":
             await self.auth.handle_auth(pid, cmd.arg, private)
             return
-        # sem transcrição ao vivo não há o que perguntar, resumir ou transformar em artefato
-        if self.a.record_only and cmd.name in ("ask", "resumo", "artifact"):
-            await self.reply(pid, private, P.RECORD_ONLY)
-            return
         display = await self.display_name(pid)
         handler = getattr(self, f"cmd_{cmd.name}", None)
         if handler is None:
@@ -542,6 +538,9 @@ class AssistantSession:
     async def cmd_resumo(self, pid, display, cmd, private, voice: bool = False) -> None:
         if not voice and not self.policy.can_ask(pid, display):
             await self.deny(pid, display, private, "pedir o resumo")
+            return
+        if self.a.record_only:  # sem transcrição ao vivo não há notas para resumir
+            await self.reply(pid, private, P.RECORD_ONLY)
             return
         from wendes.assistant.notes import Notes, full_view, recap_fallback
 

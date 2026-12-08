@@ -108,7 +108,9 @@ class Op(BaseModel):
 
 
 class OpsResponse(BaseModel):
-    ops: list[Op] = []
+    # Obrigatório: com default, `{}` ou o primeiro op de uma resposta cortada (que o
+    # extract_json acha como "primeiro objeto") validava como "nenhuma operação".
+    ops: list[Op]
 
 
 class CompactPoint(BaseModel):
@@ -556,7 +558,7 @@ class NotesUpdater:
         self._queued = False
         segs = [s for s in list(self.state.segments) if s.id > self.last_seg_id and not s.marker]
         if not segs:
-            return OpsResponse(), []
+            return OpsResponse(ops=[]), []
         prompt, chosen = self.build_prompt(segs)
         resp = ask_json(
             self.llm, prompt, OpsResponse, system=self.system, mode=self.mode,

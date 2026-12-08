@@ -46,7 +46,8 @@ class TruncatingLlm(FakeLlm):
             trecho = prompt.split("<transcricao>")[-1]
             stamps = re.findall(r"^\[(\d\d:\d\d)\]", trecho, re.M)
             if len(stamps) > self.max_lines:
-                return '{"ops": [{"op": "add_point", "topico": "Status", "texto": "corta'
+                return ('{"ops": [{"op": "add_point", "topico": "Status", "texto": "a"}, '
+                        '{"op": "add_po')
             return json.dumps({"ops": [
                 {"op": "add_point", "topico": f"Status {stamps[0]}", "texto": "andamento",
                  "ts": stamps[0]},
@@ -161,3 +162,18 @@ def test_so_gravacao_ponta_a_ponta_gera_topicos(tmp_path, monkeypatch):
     assert "Nenhum tópico registrado." not in ata
     assert "### Status 00:00" in ata
     assert "a partir da transcrição da gravação" in ata
+
+
+def test_resposta_cortada_nao_vira_zero_operacoes():
+    """Log de 08/12: "Notas: 0 operação(ões) aplicada(s), 0 descartada(s)". O JSON
+    cortado fazia o extract_json achar o primeiro op como "objeto", que validava
+    como OpsResponse vazio; agora é inválido e a janela é reduzida."""
+    from wendes.assistant.llm_queue import ask_json
+    from wendes.assistant.notes import OpsResponse
+
+    cut = ('{"ops": [{"op": "add_point", "topico": "Status", "texto": "ok", "ts": "00:10"},'
+           ' {"op": "add_po')
+    assert ask_json(FakeLlm(responses=[cut]), "p", OpsResponse) is None
+    assert ask_json(FakeLlm(responses=["{}"]), "p", OpsResponse) is None
+    ok = ask_json(FakeLlm(responses=['{"ops": []}']), "p", OpsResponse)
+    assert ok is not None and ok.ops == []

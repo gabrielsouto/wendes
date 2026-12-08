@@ -328,11 +328,34 @@ def catch_up_notes(cfg: Config, llm, state: MeetingState, record: MeetingRecord,
         state.persist = was
 
 
+def reset_batch_notes(run_dir: Path) -> None:
+    """No só gravação, notes.json só tem o que saiu de um fechamento anterior (os ids
+    da transcrição em lote recomeçam a cada fechamento, então o cursor salvo faria
+    o `resummarize` pular tudo). Recomeça as notas, mantendo as pendências anteriores
+    sem o andamento que o lote anterior marcou."""
+    import json
+
+    path = run_dir / "notes.json"
+    if not path.exists():
+        return
+    old = load_notes(run_dir)
+    pend = [
+        p.model_copy(update={"status": "sem_mencao", "evidencia_ts": None, "evidencia": ""})
+        for p in old.pendencias_anteriores
+    ]
+    from wendes.assistant.notes import Notes
+
+    data = {**Notes(pendencias_anteriores=pend).model_dump(), "_ultimo_segmento": 0}
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def notes_from_batch(cfg: Config, llm, state: MeetingState, record: MeetingRecord,
                      transcript: list[TranscriptSegment]) -> None:
     """Sem fala transcrita ao vivo (só gravação), as notas saem da transcrição em lote."""
     if any(not s.marker and s.source != "bot" for s in state.segments):
         return
+    if llm is not None and state.run_dir is not None:
+        reset_batch_notes(state.run_dir)
     was = state.persist
     state.persist = False  # a transcrição em lote já está em transcript.json
     try:

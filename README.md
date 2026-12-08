@@ -120,7 +120,7 @@ scripts/run_wendes.sh assist --record-only    # só grava; transcreve no final
 
 **Assist silencioso.** Use `assist --silent` ou `assistant.silent: true` no `config.yaml` (inclusive com `wendes@assist`). Mantém o aviso de gravação no chat, a transcrição ao vivo, as notas, os artefatos, a página e a ata. Desativa toda fala, os gatilhos por voz e `/cobrar` (use `/pendencias`); os demais comandos de chat continuam disponíveis. Diferentemente de `stealth`, continua usando Whisper e LLM ao vivo. Não execute os dois modos simultaneamente na mesma sessão de áudio.
 
-**Só gravação.** Use `assist --record-only` ou `assistant.record_only: true` quando a máquina não acompanha a transcrição ao vivo. O Whisper ao vivo não é carregado; a transcrição em lote, as notas e a ata saem depois do encerramento. Implica o modo silencioso e desativa perguntas, `/resumo` e artefatos. O aviso no chat vem de `assistant.greeting_record_only`.
+**Só gravação.** Use `assist --record-only` ou `assistant.record_only: true` quando a máquina não acompanha a transcrição ao vivo. O Whisper ao vivo não é carregado; a transcrição em lote, as notas e a ata saem depois do encerramento. Implica o modo silencioso; os comandos do chat (`/pausar`, `/wendes`, artefatos, `/fim` etc.) seguem funcionando, só o `/resumo` avisa que não há notas ao vivo. O aviso no chat vem de `assistant.greeting_record_only`.
 
 **Comandos no chat** (`/ajuda` lista os que a pessoa pode usar):
 

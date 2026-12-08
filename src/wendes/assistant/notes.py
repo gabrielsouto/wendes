@@ -32,6 +32,11 @@ TOPIC_MATCH = 90
 DUPLICATE_MATCH = 95
 OPS_MAX_TOKENS = 700
 COMPACT_MIN_POINTS = 4
+# Teto de transcrição por rodada: com janelas grandes (catch-up, só gravação ou LLM
+# que ficou para trás) as operações não cabem em OPS_MAX_TOKENS, o JSON sai cortado
+# e a rodada inteira se perde.
+WINDOW_MAX_TOKENS = 1200
+WINDOW_MIN_TOKENS = 150
 
 
 # ---- modelos ------------------------------------------------------------------
@@ -103,7 +108,9 @@ class Op(BaseModel):
 
 
 class OpsResponse(BaseModel):
-    ops: list[Op] = []
+    # Obrigatório: com default, `{}` ou o primeiro op de uma resposta cortada (que o
+    # extract_json acha como "primeiro objeto") validava como "nenhuma operação".
+    ops: list[Op]
 
 
 class CompactPoint(BaseModel):
@@ -307,8 +314,17 @@ def compact_view(notes: Notes, last_points: int = 3) -> list[str]:
     return lines
 
 
-def full_view(notes: Notes) -> list[str]:
-    """Notas completas (resumo, ata)."""
+def has_content(notes: Notes) -> bool:
+    """Se as notas registram algo desta reunião (pendência intocada não conta)."""
+    return bool(
+        notes.topicos or notes.decisoes or notes.acoes or notes.perguntas_abertas
+        or any(p.status != "sem_mencao" for p in notes.pendencias_anteriores)
+    )
+
+
+def full_view(notes: Notes, untouched_pending: bool = True) -> list[str]:
+    """Notas completas (resumo, ata). `untouched_pending=False` omite as pendências
+    anteriores que ninguém mencionou (elas já têm seção própria na ata)."""
     lines: list[str] = []
     for t in notes.topicos:
         lines.append(f"# {t.titulo}")
@@ -323,9 +339,13 @@ def full_view(notes: Notes) -> list[str]:
             + (f", prazo {a.prazo}" if a.prazo else "") + f" [{a.status}]"
             for a in notes.acoes
         )
-    if notes.pendencias_anteriores:
+    pend = [
+        p for p in notes.pendencias_anteriores
+        if untouched_pending or p.status != "sem_mencao"
+    ]
+    if pend:
         lines.append("# Pendências anteriores")
-        lines.extend(f"- {p.id}: {p.descricao} [{p.status}]" for p in notes.pendencias_anteriores)
+        lines.extend(f"- {p.id}: {p.descricao} [{p.status}]" for p in pend)
     if notes.perguntas_abertas:
         lines.append("# Perguntas em aberto")
         lines.extend(f"- {q.texto}" for q in notes.perguntas_abertas)
@@ -397,6 +417,7 @@ class NotesUpdater:
         vllm_key: str = "guided_json",
         owner_names: set[str] | None = None,
         min_conf: float = 0.6,
+        window_tokens: int = WINDOW_MAX_TOKENS,
         on_change=None,
     ) -> None:
         self.state = state
@@ -416,6 +437,10 @@ class NotesUpdater:
         self.last_seg_id = 0
         self.rounds = 0
         self.failures = 0
+        self.skipped = 0  # segmentos que o LLM não conseguiu processar nem em janela mínima
+        self.window_tokens = window_tokens
+        self._window = window_tokens
+        self._streak = 0  # falhas seguidas desde o último sucesso/trecho pulado
         self._chars = 0
         self._queued = False
         self._lock = asyncio.Lock()
@@ -511,7 +536,9 @@ class NotesUpdater:
         reserve = OPS_MAX_TOKENS + estimate_tokens(self.system) + 400
         budget = max(500, self.context_tokens - reserve)
         notes_lines = fit([Part("n", compact_view(self.notes), int(budget * 0.35))], budget)["n"]
-        seg_budget = budget - sum(estimate_tokens(x) + 1 for x in notes_lines)
+        seg_budget = min(
+            self._window, budget - sum(estimate_tokens(x) + 1 for x in notes_lines)
+        )
         chosen: list[Segment] = []
         used = 0
         for s in segs:
@@ -531,7 +558,7 @@ class NotesUpdater:
         self._queued = False
         segs = [s for s in list(self.state.segments) if s.id > self.last_seg_id and not s.marker]
         if not segs:
-            return OpsResponse(), []
+            return OpsResponse(ops=[]), []
         prompt, chosen = self.build_prompt(segs)
         resp = ask_json(
             self.llm, prompt, OpsResponse, system=self.system, mode=self.mode,
@@ -556,13 +583,42 @@ class NotesUpdater:
             if not chosen:
                 return
             if resp is None:
-                self.failures += 1
-                log.warning("Notas: o LLM não devolveu operações válidas — rodada pulada")
+                self.fail_round(chosen)
                 return
             self.apply(resp.ops, chosen)
             remaining = [s for s in self.state.segments if s.id > self.last_seg_id and not s.marker]
             if sum(len(s.text) for s in remaining) >= self.min_new_chars:
                 self.trigger()
+
+    def fail_round(self, chosen: list[Segment]) -> None:
+        """O LLM não devolveu operações válidas para `chosen`.
+
+        Reduz a janela à metade (o motivo mais comum é a resposta cortada em
+        OPS_MAX_TOKENS); se já está no mínimo, tenta mais uma vez e depois pula o
+        trecho, para a reunião não ficar presa para sempre na mesma janela.
+        """
+        self.failures += 1
+        self._streak += 1
+        used = sum(estimate_tokens(s.line("não identificado")) + 1 for s in chosen)
+        if len(chosen) > 1 and used > WINDOW_MIN_TOKENS:
+            self._window = max(WINDOW_MIN_TOKENS, used // 2)
+            log.warning(
+                "Notas: o LLM não devolveu operações válidas — tentando de novo com "
+                "janela de %d tokens", self._window,
+            )
+            return
+        if self._streak < 2:
+            log.warning("Notas: o LLM não devolveu operações válidas — rodada pulada")
+            return
+        self._streak = 0
+        self.last_seg_id = max(self.last_seg_id, max(s.id for s in chosen))
+        self._chars = sum(len(s.text) for s in self.state.text_since(self.last_seg_id))
+        self.skipped += len(chosen)
+        log.warning(
+            "Notas: o LLM não processou o trecho %s–%s — pulado",
+            mmss(chosen[0].start), mmss(chosen[-1].end),
+        )
+        self.save()
 
     def apply(self, ops: list[Op], chosen: list[Segment]) -> list[dict]:
         max_ts = max((s.end for s in self.state.segments), default=None)
@@ -572,6 +628,9 @@ class NotesUpdater:
         self.last_seg_id = max(self.last_seg_id, max(s.id for s in chosen))
         self._chars = sum(len(s.text) for s in self.state.text_since(self.last_seg_id))
         self.rounds += 1
+        # depois de reduzida, a janela volta a crescer aos poucos
+        self._window = min(self.window_tokens, int(self._window * 1.25))
+        self._streak = 0
         log.info(
             "Notas: %d operação(ões) aplicada(s), %d descartada(s)", len(applied), len(rejected)
         )

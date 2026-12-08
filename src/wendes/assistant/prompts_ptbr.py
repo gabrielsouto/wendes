@@ -173,12 +173,32 @@ reservar o auditório (sem responsável)", "falado": "Até agora falamos do even
 </notas>"""
 
 ATA_SUMMARY = """Escreva o resumo da ata desta reunião em até 2 parágrafos curtos, em
-prosa, a partir das notas finais abaixo. Não invente nada e não atribua falas a
-pessoas que não estejam nas notas. Responda só com o texto do resumo.
+prosa, a partir das notas finais abaixo. Priorize o que foi discutido e decidido
+(tópicos, decisões e ações); pendências de reuniões anteriores só entram se tiveram
+andamento. Não invente nada e não atribua falas a pessoas que não estejam nas notas.
+Responda só com o texto do resumo.
 
 <notas>
 {notas}
 </notas>"""
+
+ATA_SUMMARY_TRANSCRIPT = """Escreva o resumo da ata desta reunião{parte} em até 2 parágrafos
+curtos, em prosa, a partir da transcrição abaixo (pode ter erros de reconhecimento de
+fala). Destaque os assuntos tratados, o que foi decidido e quem ficou de fazer o quê,
+quando isso estiver claro na fala. Não invente nada e não atribua falas a pessoas que
+não estejam identificadas na transcrição. Responda só com o texto do resumo.
+
+<transcricao>
+{trechos}
+</transcricao>"""
+
+ATA_SUMMARY_MERGE = """Abaixo estão resumos de partes consecutivas da mesma reunião. Junte-os
+num único resumo da ata em até 2 parágrafos curtos, em prosa, sem repetir nada e sem
+inventar. Responda só com o texto do resumo.
+
+<resumos>
+{resumos}
+</resumos>"""
 
 
 # ---- perguntas (F3) ---------------------------------------------------------------

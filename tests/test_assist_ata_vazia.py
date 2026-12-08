@@ -177,3 +177,26 @@ def test_resposta_cortada_nao_vira_zero_operacoes():
     assert ask_json(FakeLlm(responses=["{}"]), "p", OpsResponse) is None
     ok = ask_json(FakeLlm(responses=['{"ops": []}']), "p", OpsResponse)
     assert ok is not None and ok.ops == []
+
+
+def test_resummarize_de_so_gravacao_refaz_as_notas(tmp_path, monkeypatch):
+    """Na ata de 08/12, notes.json ficou com o cursor no fim do lote; no resummarize
+    os ids do lote recomeçam em 1 e o catch-up pulava tudo."""
+    cfg = make_cfg(data_dir=str(tmp_path / "data"))
+    run = tmp_path / "run"
+    run.mkdir()
+    pend = _pending()
+    pend[0].status = "mencionada"
+    old = {**Notes(pendencias_anteriores=pend).model_dump(), "_ultimo_segmento": 135}
+    (run / "notes.json").write_text(json.dumps(old))
+    batch = [TranscriptSegment(i * 20.0, i * 20.0 + 18, FALA) for i in range(30)]
+    monkeypatch.setattr(finalize, "batch_transcript", lambda cfg, run_dir, wav: batch)
+    rec = MeetingRecord(date="2026-12-08", started_at="10:33")
+    path = finalize_assist(cfg, None, run, rec, run / "recording.wav", distribute=False,
+                           llm=TruncatingLlm(max_lines=10))  # state=None: resummarize
+    ata = path.read_text(encoding="utf-8")
+    assert "Nenhum tópico registrado." not in ata
+    notes = json.loads((run / "notes.json").read_text())
+    assert notes["_ultimo_segmento"] == 30
+    assert notes["pendencias_anteriores"][0]["descricao"] == "Entregar relatório dos acertos"
+    assert notes["pendencias_anteriores"][0]["status"] == "sem_mencao"

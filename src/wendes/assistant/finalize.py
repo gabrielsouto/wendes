@@ -21,6 +21,7 @@ from wendes.speech.stt_batch import TranscriptSegment
 log = logging.getLogger(__name__)
 
 MIN_AUDIO_SECONDS = 1.0
+MAX_CATCH_UP_FAILURES = 6
 
 
 def attribute_transcript(
@@ -116,13 +117,63 @@ def load_notes(run_dir: Path):
         return Notes()
 
 
-def ata_summary(cfg: Config, llm, notes) -> str:
-    from wendes.assistant import prompts_ptbr as P
-    from wendes.assistant.notes import full_view, recap_fallback
+NO_NOTES = "A reunião não gerou notas (pouca fala transcrita ou LLM indisponível)."
+FROM_TRANSCRIPT = "_As notas da reunião ficaram vazias; resumo feito direto da transcrição._"
 
-    lines = full_view(notes)
-    if not lines:
-        return "A reunião não gerou notas (pouca fala transcrita ou LLM indisponível)."
+
+def transcript_summary(cfg: Config, llm, state: MeetingState) -> str | None:
+    """Resumo direto da transcrição, em blocos que cabem no contexto (e um resumo
+    dos resumos se for mais de um). None se não há fala ou o LLM falhou."""
+    from wendes.assistant import prompts_ptbr as P
+    from wendes.assistant.budget import estimate_tokens
+
+    lines = [s.line("não identificado") for s in state.segments
+             if not s.marker and s.source != "bot" and s.text.strip()]
+    if llm is None or not lines:
+        return None
+    system = P.system(cfg.room.bot_display_name, cfg.team.name)
+    budget = max(1000, cfg.llm.context_tokens - 1500)
+    chunks: list[list[str]] = [[]]
+    used = 0
+    for line in lines:
+        cost = estimate_tokens(line) + 1
+        if chunks[-1] and used + cost > budget:
+            chunks.append([])
+            used = 0
+        chunks[-1].append(line)
+        used += cost
+    parts: list[str] = []
+    for i, chunk in enumerate(chunks, 1):
+        resp = llm.ask_or_none(
+            P.ATA_SUMMARY_TRANSCRIPT.format(
+                parte=f" (parte {i} de {len(chunks)})" if len(chunks) > 1 else "",
+                trechos="\n".join(chunk),
+            ),
+            system=system, max_tokens=600, timeout=180.0,
+        )
+        if resp and resp.strip():
+            parts.append(resp.strip())
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return parts[0]
+    merged = llm.ask_or_none(
+        P.ATA_SUMMARY_MERGE.format(resumos="\n\n".join(parts)),
+        system=system, max_tokens=600, timeout=180.0,
+    )
+    return merged.strip() if merged and merged.strip() else "\n\n".join(parts)
+
+
+def ata_summary(cfg: Config, llm, notes, state: MeetingState | None = None) -> str:
+    from wendes.assistant import prompts_ptbr as P
+    from wendes.assistant.notes import full_view, has_content, recap_fallback
+
+    if not has_content(notes):
+        # Notas vazias (LLM falhou nas rodadas): pendências antigas intocadas não
+        # são assunto da reunião — o resumo sai da transcrição, se houver.
+        text = transcript_summary(cfg, llm, state) if state is not None else None
+        return f"{text}\n\n{FROM_TRANSCRIPT}" if text else NO_NOTES
+    lines = full_view(notes, untouched_pending=False)
     if llm is not None:
         from wendes.assistant.budget import Part, fit
 
@@ -166,7 +217,12 @@ def build_ata(
         attendees=[p.name for p in record.people if p.present],
         interrupted=record.interrupted,
         error=record.error,
-        summary=ata_summary(cfg, llm, notes),
+        summary=ata_summary(cfg, llm, notes, state),
+        source=(
+            "da transcrição da gravação, feita depois da reunião"
+            if any(seg.source == "batch" for seg in state.segments)
+            else "das notas feitas durante a reunião"
+        ),
         notes=notes,
         artifacts=state.artifacts,
         qa=state.qa,
@@ -240,20 +296,33 @@ def catch_up_notes(cfg: Config, llm, state: MeetingState, record: MeetingRecord,
             structured_mode=cfg.llm.structured_output, vllm_key=cfg.llm.vllm_guided_key,
             owner_names={p.name for p in record.people},
         )
-        rounds = 0
-        while rounds < max_rounds and upd.has_new():
+        rounds = failures = 0
+        for _ in range(max_rounds * 4):  # rodadas + tentativas com janela menor
+            if rounds >= max_rounds or not upd.has_new():
+                break
             try:
                 resp, chosen = upd._ask_ops()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 — LLM fora do ar: para por aqui
                 log.warning("Catch-up das notas: LLM falhou", exc_info=True)
                 break
-            if not chosen or resp is None:
+            if not chosen:
                 break
+            if resp is None:  # JSON inválido: janela menor ou pula o trecho
+                upd.fail_round(chosen)
+                failures += 1
+                if failures >= MAX_CATCH_UP_FAILURES:
+                    log.warning("Catch-up das notas: %d falhas seguidas — parando", failures)
+                    break
+                continue
+            failures = 0
             upd.apply(resp.ops, chosen)
             rounds += 1
-        if rounds:
+        if rounds or upd.skipped:
             state.notes = upd.notes.model_dump()
+        if rounds:
             log.info("Catch-up das notas: %d rodada(s)", rounds)
+        if upd.skipped:
+            log.warning("Catch-up das notas: %d segmento(s) pulado(s)", upd.skipped)
         return rounds
     finally:
         state.persist = was
@@ -303,9 +372,10 @@ def finalize_assist(
     from wendes.pipeline import wav_seconds
 
     record.mode = "assist"
-    if state is None:  # sessão caiu ou resummarize: alcança as notas antes da ata
+    if state is None:  # sessão caiu ou resummarize: carrega o que ficou gravado
         state = MeetingState.load(run_dir, date=record.date, started_at=record.started_at)
-        catch_up_notes(cfg, llm, state, record)
+    # alcança o que as notas ao vivo não cobriram (sessão caiu, rodada final falhou)
+    catch_up_notes(cfg, llm, state, record)
     duration = wav_seconds(wav_path) or (state.segments[-1].end if state.segments else 0.0)
     transcript = batch_transcript(cfg, run_dir, wav_path)
     if transcript:

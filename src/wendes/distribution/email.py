@@ -121,3 +121,21 @@ def send_ata(
         )
     _smtp_send(cfg, msg)
     log.info("Ata enviada para %s", d.email_to)
+
+
+def send_errata(cfg: Config, errata_markdown: str, date: str) -> bool:
+    """E-mail "Correção: <assunto da ata>" para os mesmos destinatários da ata."""
+    d = cfg.distribution
+    if not d.email_enabled or not d.email_to:
+        log.info("E-mail desabilitado — pulando errata")
+        return False
+    msg = EmailMessage()
+    subject = "Correção: " + ata_subject(cfg, date)
+    msg["Subject"] = subject
+    msg["From"] = d.email_from
+    msg["To"] = ", ".join(d.email_to)
+    msg.set_content(errata_markdown)
+    msg.add_alternative(ata_html(errata_markdown, subject), subtype="html")
+    _smtp_send(cfg, msg)
+    log.info("Errata enviada para %s", d.email_to)
+    return True

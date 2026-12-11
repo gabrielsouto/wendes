@@ -10,6 +10,7 @@ Comandos:
   ask          pergunta sobre reuniões passadas (mesmo motor do assist, sem Jitsi)
   reindex      indexa o histórico para busca (FTS5)
   send-actions reenvia o webhook de ações de uma reunião assist
+  errata       corrige termos já gravados de uma reunião e envia e-mail de correção
 """
 from __future__ import annotations
 
@@ -592,6 +593,60 @@ def cmd_send_actions(date: str, hora: str | None) -> int:
     return 0 if ok else 1
 
 
+def cmd_errata(
+    date: str, hora: str | None, trocas: list[str], dry_run: bool = False, email: bool = True
+) -> int:
+    cfg = load_config()
+
+    from wendes.assistant.search import index_safely
+    from wendes.distribution.email import send_errata
+    from wendes.history.errata import apply_errata, errata_markdown, last_sent, parse_pairs
+    from wendes.history.store import HistoryStore
+
+    try:
+        pairs = parse_pairs(trocas)
+    except ValueError as exc:
+        print(exc)
+        return 1
+    store = HistoryStore(cfg)
+    record = store.load_record(date, hora)
+    if record is None:
+        print(f"Nenhuma reunião registrada em {date} {hora or ''}".strip())
+        return 1
+    run_dir = store.run_dir(date, record.started_at)
+    res = apply_errata(store.db, run_dir, date, record.started_at, pairs, write=not dry_run)
+    if res.missing:
+        for wrong, _ in res.missing:
+            print(f"Não encontrado em nenhum lugar da reunião: {wrong!r}")
+        print("Nada foi alterado.")
+        return 1
+
+    verb = "Seria corrigido" if dry_run else "Corrigido"
+    for name, n in res.files.items():
+        print(f"{verb}: {name} ({n})")
+    for label, n in res.db.items():
+        print(f"{verb}: histórico — {label} ({n})")
+    rows = [(w, r, res.ata_sections[(w, r)]) for w, r in pairs if res.ata_sections[(w, r)]]
+    body = errata_markdown(
+        date, rows, date_format=cfg.date_format, sent=last_sent(run_dir)
+    ) if rows else ""
+    if dry_run:
+        print("\n" + (body or "Nenhuma troca aparece na ata: nenhum e-mail seria enviado."))
+        return 0
+
+    index_safely(store.data_dir, run_dir, date, record.started_at)
+    if not rows:
+        print("Nenhuma troca aparece na ata: e-mail de correção não enviado.")
+    elif email:
+        try:
+            sent = send_errata(cfg, body, date)
+        except Exception as exc:  # noqa: BLE001
+            print(f"Falha ao enviar a errata: {exc}")
+            return 1
+        print("Errata enviada." if sent else "E-mail desabilitado: errata não enviada.")
+    return 0
+
+
 def cmd_reindex() -> int:
     cfg = load_config()
 
@@ -758,6 +813,21 @@ def main() -> None:
     p_re.add_argument(
         "--no-email", action="store_true", help="não envia a ata regenerada por e-mail"
     )
+    p_er = sub.add_parser(
+        "errata", help="corrige termos de uma reunião e envia e-mail de correção"
+    )
+    p_er.add_argument("date", help="AAAA-MM-DD")
+    p_er.add_argument(
+        "trocas", nargs="+", metavar='"errado=certo"',
+        help="trocas literais (diferenciam maiúsculas)",
+    )
+    p_er.add_argument("--hora", default=None, help="HH:MM (default: a última do dia)")
+    p_er.add_argument(
+        "--dry-run", action="store_true", help="só mostra o que mudaria e o e-mail"
+    )
+    p_er.add_argument(
+        "--no-email", action="store_true", help="corrige sem enviar o e-mail"
+    )
     args = parser.parse_args()
 
     if args.command == "check":
@@ -781,6 +851,11 @@ def main() -> None:
         sys.exit(cmd_ask(args.question, args.date, args.hora))
     if args.command == "send-actions":
         sys.exit(cmd_send_actions(args.date, args.hora))
+    if args.command == "errata":
+        sys.exit(cmd_errata(
+            args.date, args.hora, args.trocas,
+            dry_run=args.dry_run, email=not args.no_email,
+        ))
     if args.command == "reindex":
         sys.exit(cmd_reindex())
     if args.command == "serve":

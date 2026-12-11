@@ -13,7 +13,7 @@ Toda a IA roda **localmente** (Whisper para transcrição, Piper para voz, LLM v
 - **Ata automática**: retranscreve a gravação com um modelo maior após a reunião, resume com o LLM e envia por e-mail (SMTP, em HTML com o markdown como alternativa) e/ou webhook. Reuniões longas são condensadas em blocos antes do resumo final, e respostas que estourem o limite de tokens são continuadas automaticamente.
 - **Ata garantida**: se a reunião cair no meio (Jitsi fora, navegador travado) ou o serviço for parado, a ata é gerada mesmo assim com o que foi gravado, com um aviso de reunião interrompida no topo.
 - **Transcrição orientada**: os nomes da equipe e o vocabulário do `config.yaml` viram *hotwords* do Whisper, reduzindo erros com jargões e nomes próprios.
-- **Histórico**: cada reunião fica em `data/` com gravação, transcrição (`transcript.txt`/`.json`), log e ata; `wendes resummarize <data>` regera a ata sem reentrar na sala reusando a transcrição salva (`--retranscribe` força nova transcrição; `--no-email` só regera o arquivo). O registro entra no histórico logo que o bot entra na sala, então o `resummarize` encontra até uma reunião cujo processo morreu.
+- **Histórico**: cada reunião fica em `data/` com gravação, transcrição (`transcript.txt`/`.json`), log e ata; `wendes resummarize <data>` regera a ata sem reentrar na sala reusando a transcrição salva (`--retranscribe` força nova transcrição; `--no-email` só regera o arquivo). O registro entra no histórico logo que o bot entra na sala, então o `resummarize` encontra até uma reunião cujo processo morreu. Para um termo transcrito errado numa ata já enviada, `wendes errata <data> "errado=certo" …` troca o texto literalmente (diferencia maiúsculas) nos arquivos da reunião, no histórico, nas ações e no índice de busca, e envia aos mesmos destinatários um e-mail "Correção: …" com a tabela "Onde se lê / Leia-se" e as seções da ata afetadas. Use `--dry-run` para ver antes e `--no-email` para só corrigir; se alguma troca não for encontrada, nada é alterado. Para a troca valer nas próximas reuniões, inclua também o termo em `stt.corrections`.
 
 ## Requisitos
 
@@ -116,6 +116,7 @@ scripts/run_wendes.sh assist --record-only    # só grava; transcreve no final
 .venv/bin/wendes serve                           # histórico: reuniões, páginas, busca e perguntas
 .venv/bin/wendes reindex                         # (re)indexa o histórico para a busca
 .venv/bin/wendes send-actions 2026-11-18         # reenvia o webhook de ações
+.venv/bin/wendes errata 2026-11-18 "WSCI=WSSEI" [--dry-run]   # corrige termos e envia e-mail de correção
 ```
 
 **Assist silencioso.** Use `assist --silent` ou `assistant.silent: true` no `config.yaml` (inclusive com `wendes@assist`). Mantém o aviso de gravação no chat, a transcrição ao vivo, as notas, os artefatos, a página e a ata. Desativa toda fala, os gatilhos por voz e `/cobrar` (use `/pendencias`); os demais comandos de chat continuam disponíveis. Diferentemente de `stealth`, continua usando Whisper e LLM ao vivo. Não execute os dois modos simultaneamente na mesma sessão de áudio.
